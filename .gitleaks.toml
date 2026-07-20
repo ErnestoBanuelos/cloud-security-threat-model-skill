@@ -1,0 +1,25 @@
+# .gitleaks.toml
+# Gitleaks configuration for cart-api security repository.
+#
+# This configuration uses the Gitleaks default ruleset as the baseline.
+# The allowlist below explicitly permits known demonstration artefacts
+# that exist solely to verify detection capability. These paths must
+# never be present in application source repositories.
+#
+# Reference: https://github.com/gitleaks/gitleaks
+
+title = "cart-api secret detection"
+
+[extend]
+# Inherit the full upstream default ruleset.
+# Pinned to the version bundled with the gitleaks binary used in CI.
+useDefault = true
+
+[allowlist]
+description = "Permit demonstration artefacts that exist only to test detection"
+paths = [
+  # test-secret.txt contains intentionally fake credentials to verify
+  # that gitleaks correctly identifies and flags AWS key patterns.
+  # This file must never exist in an application source repository.
+  "test-secret.txt",
+]

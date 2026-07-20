@@ -1,0 +1,89 @@
+%%{init: {"theme": "default", "flowchart": {"rankDir": "TB", "nodeSpacing": 60, "rankSpacing": 80}}}%%
+flowchart TD
+
+    %% ─────────────────────────────────────────────
+    %% TRUST BOUNDARY 1 – Internet / User
+    %% ─────────────────────────────────────────────
+    subgraph TB1["Trust Boundary 1 — Internet (Untrusted)"]
+        direction TB
+        EU(["External User\n(Browser / Mobile Client)"])
+    end
+
+    %% ─────────────────────────────────────────────
+    %% TRUST BOUNDARY 2 – Cloud Platform
+    %% ─────────────────────────────────────────────
+    subgraph TB2["Trust Boundary 2 — Cloud Platform (Controlled)"]
+        direction TB
+
+        CLB["Cloud Load Balancer\n(TLS Termination / WAF)"]
+
+        subgraph K8S["Kubernetes Cluster"]
+            direction TB
+            CART["cart-api\n(Checkout Service)"]
+            OBS["Observability\n(Logs · Metrics · Traces)"]
+        end
+
+        REDIS[("Redis\n(Session Cache)")]
+        PG[("PostgreSQL\n(Cart Persistence)")]
+    end
+
+    %% ─────────────────────────────────────────────
+    %% TRUST BOUNDARY 3 – External AI Service
+    %% ─────────────────────────────────────────────
+    subgraph TB3["Trust Boundary 3 — External AI Service (Third-Party)"]
+        direction TB
+        AIGW["Enterprise AI Gateway\n(Auth · Rate-Limit · Audit)"]
+        LLM["Large Language Model\n(Inference Endpoint)"]
+    end
+
+    %% ─────────────────────────────────────────────
+    %% DATA FLOWS
+    %% ─────────────────────────────────────────────
+
+    %% User → Load Balancer
+    EU        -->|"HTTPS request\n(TLS 1.2+)"| CLB
+
+    %% Load Balancer → cart-api
+    CLB       -->|"Forwarded HTTPS request\n(mTLS internal)"| CART
+
+    %% cart-api → Redis (cache read/write)
+    CART      -->|"Cache lookup\n(TCP 6379)"| REDIS
+    REDIS     -->|"Cache hit / miss response"| CART
+
+    %% cart-api → PostgreSQL (persistence)
+    CART      -->|"Write cart\n(TLS-encrypted SQL)"| PG
+    PG        -->|"Read cart\n(query result)"| CART
+
+    %% cart-api → AI Gateway (summarise cart)
+    CART      -->|"AI prompt\n(HTTPS + API key)"| AIGW
+
+    %% AI Gateway → LLM
+    AIGW      -->|"Sanitised prompt\n(HTTPS)"| LLM
+    LLM       -->|"LLM response\n(HTTPS)"| AIGW
+
+    %% AI Gateway → cart-api
+    AIGW      -->|"AI-generated summary\n(HTTPS)"| CART
+
+    %% cart-api → Load Balancer → User (response path)
+    CART      -->|"Processed response\n(mTLS internal)"| CLB
+    CLB       -->|"HTTPS response\n(TLS 1.2+)"| EU
+
+    %% Observability side-channel (all components emit)
+    CART      -.->|"Logs · Metrics · Traces\n(internal telemetry bus)"| OBS
+    CLB       -.->|"Access logs"| OBS
+    AIGW      -.->|"AI audit events"| OBS
+
+    %% ─────────────────────────────────────────────
+    %% STYLING
+    %% ─────────────────────────────────────────────
+    classDef external   fill:#fde8d8,stroke:#c0522a,color:#000
+    classDef platform   fill:#dce8f9,stroke:#1a5fa8,color:#000
+    classDef datastore  fill:#d6f0e0,stroke:#1e7a45,color:#000
+    classDef ai         fill:#f3e8fd,stroke:#6a1fa8,color:#000
+    classDef observe    fill:#fdf8d8,stroke:#a88c1a,color:#000
+
+    class EU            external
+    class CLB,CART      platform
+    class REDIS,PG      datastore
+    class AIGW,LLM      ai
+    class OBS           observe

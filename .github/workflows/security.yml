@@ -1,0 +1,34 @@
+name: Secret Detection
+
+on:
+  push:
+    branches:
+      - "**"
+  pull_request:
+    branches:
+      - "**"
+
+permissions:
+  contents: read
+
+jobs:
+  gitleaks:
+    name: Detect Secrets (Gitleaks)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          # Fetch full history so gitleaks can scan all commits in the push,
+          # not only the HEAD snapshot.
+          fetch-depth: 0
+
+      - name: Run Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # gitleaks-action reads .gitleaks.toml from the repository root
+        # automatically. The workflow exits with a non-zero status if any
+        # secret is detected that is not covered by the allowlist in
+        # .gitleaks.toml, causing the check to fail and blocking the merge.
